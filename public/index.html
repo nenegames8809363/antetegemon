@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#161923">
+<meta name="description" content="Antetegemon — mensagens, grupos, fotos e áudios.">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/styles.css">
+<title>Antetegemon</title>
+</head>
+<body>
+<div id="appShell">
+  <header class="topbar">
+    <div class="brandmark">✦</div>
+    <div class="brandcopy"><div class="brandname">antetegemon</div><div class="brandtag">seu mundo, suas conversas.</div></div>
+    <div class="top-actions">
+      <span id="serverStatus" class="online-status"><i></i> conectando</span>
+      <button id="settingsOpen" class="icon-button" type="button" aria-label="Personalizar aparência" title="Personalizar">⚙</button>
+    </div>
+  </header>
+
+  <section id="auth" class="auth-screen">
+    <div class="auth-card">
+      <div class="auth-symbol">✦</div>
+      <h1 id="authTitle">Entrar</h1>
+      <p>Entre no seu Antetegemon.</p>
+      <form id="authForm" class="stack-form">
+        <label>Nome de usuário<input class="field" id="username" autocomplete="username" minlength="3" maxlength="20" required placeholder="ex: feine"></label>
+        <label id="displayLabel" class="hidden">Como quer ser chamado?<input class="field" id="displayName" maxlength="32" placeholder="Seu nome"></label>
+        <label>Senha<input class="field" id="password" type="password" autocomplete="current-password" minlength="8" required placeholder="Mínimo de 8 caracteres"></label>
+        <div id="authNotice" class="notice" role="alert"></div>
+        <button class="primary-button" id="authSubmit" type="submit">Entrar</button>
+      </form>
+      <div class="auth-switch"><span id="switchText">Ainda não tem conta?</span> <button class="text-button" id="switchMode" type="button">Criar conta</button></div>
+    </div>
+  </section>
+
+  <div id="messenger" class="messenger hidden">
+    <aside class="sidebar">
+      <div class="sidebar-head">
+        <div class="sidebar-title-row"><h2>Conversas</h2><button id="newGroup" class="round-button" type="button" title="Criar grupo" aria-label="Criar grupo">＋</button></div>
+        <label class="search-box"><span>⌕</span><input id="userSearch" type="search" autocomplete="off" placeholder="Buscar pessoas..."></label>
+        <div id="searchResults" class="search-results"></div>
+      </div>
+      <div id="chatList" class="chat-list"><div class="empty-note">Suas conversas vão aparecer aqui.</div></div>
+      <div class="profile-strip">
+        <div class="profile-avatar" id="myAvatar">?</div>
+        <div class="profile-copy"><strong id="myName">conta</strong><span id="myHandle">@usuario</span></div>
+        <button id="logout" class="icon-button logout-button" type="button" title="Sair" aria-label="Sair">⇥</button>
+      </div>
+    </aside>
+
+    <main class="conversation-area">
+      <section id="noChat" class="welcome-panel">
+        <div class="welcome-orbit"><span>✦</span></div>
+        <h2>Seu espaço de conversa.</h2>
+        <p>Escolha uma conversa ou procure alguém para começar.</p>
+        <div class="welcome-hint">Mensagens, fotos e áudios em um só lugar.</div>
+      </section>
+      <section id="chatView" class="chat-view hidden">
+        <header class="chat-header">
+          <button id="back" class="icon-button mobile-back" type="button" aria-label="Voltar">‹</button>
+          <div id="chatAvatar" class="chat-avatar">A</div>
+          <div class="chat-heading"><strong id="chatTitle">Conversa</strong><span id="chatSubtitle">Privada</span></div>
+        </header>
+        <div id="messages" class="messages" aria-live="polite"></div>
+        <div id="uploadStatus" class="upload-status" aria-live="polite"></div>
+        <form id="messageForm" class="composer">
+          <div class="attachment-actions">
+            <button id="photoButton" class="attach-button" type="button" aria-label="Enviar foto" title="Foto">▧</button>
+            <button id="audioFileButton" class="attach-button" type="button" aria-label="Enviar áudio" title="Arquivo de áudio">♫</button>
+            <button id="recordButton" class="attach-button record-button" type="button" aria-label="Gravar áudio" title="Gravar áudio">●</button>
+          </div>
+          <input id="photoInput" type="file" accept="image/*" hidden>
+          <input id="audioInput" type="file" accept="audio/*" hidden>
+          <input id="messageInput" class="message-field" maxlength="4000" autocomplete="off" placeholder="Escreva uma mensagem..." aria-label="Mensagem">
+          <button class="send-button" type="submit" aria-label="Enviar mensagem">➤</button>
+        </form>
+        <div class="composer-footnote">Imagens e áudios: até 20 MB por arquivo.</div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div id="settingsPanel" class="settings-backdrop hidden" role="presentation">
+  <section class="settings-card" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="settings-head"><div><h2 id="settingsTitle">Aparência</h2><p>Deixe o Antetegemon com a sua cara.</p></div><button id="settingsClose" class="icon-button" type="button" aria-label="Fechar">×</button></div>
+    <label class="setting-row">Tema<select id="themeSelect" class="field"><option value="dark">Escuro</option><option value="light">Claro</option><option value="system">Automático</option></select></label>
+    <label class="setting-row">Cor de destaque<input id="accentPicker" type="color" value="#8a6cf0"></label>
+    <label class="setting-row setting-check">Interface compacta<input id="compactToggle" type="checkbox"></label>
+    <button id="settingsReset" class="secondary-button full-button" type="button">Restaurar aparência</button>
+  </section>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/app.js" defer></script>
+</body>
+</html>

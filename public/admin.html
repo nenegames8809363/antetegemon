@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#161923"><title>Console administrativo · Antetegemon</title>
+<link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+<div class="admin-shell">
+  <header class="admin-top"><a class="admin-brand" href="/">✦ <span>antetegemon</span></a><span class="admin-tag">CENTRAL DE ADMINISTRAÇÃO</span><button id="adminLogout" class="button secondary hidden" type="button">Sair</button></header>
+  <main>
+    <section id="adminLogin" class="login-wrap">
+      <div class="login-card"><div class="key-icon">⌑</div><h1>Console administrativo</h1><p>Entre com a senha administrativa criada no primeiro início do servidor.</p>
+        <form id="adminLoginForm"><label>Senha administrativa<input id="adminPassword" type="password" autocomplete="current-password" required></label><div id="loginError" class="error"></div><button class="button primary" type="submit">Acessar console</button></form>
+        <small>A senha fica guardada localmente em <code>data/admin-password.txt</code>.</small>
+      </div>
+    </section>
+    <section id="adminDashboard" class="hidden">
+      <div class="dashboard-heading"><div><p class="eyebrow">VISÃO GERAL</p><h1>Antetegemon Control</h1><p class="muted">Gerencie contas, conversas, mensagens e acompanhe os eventos do servidor.</p></div><span class="live-pill"><i></i> servidor conectado</span></div>
+      <div id="statCards" class="stats-grid"></div>
+      <nav class="tabs"><button class="tab active" data-tab="users" type="button">Contas</button><button class="tab" data-tab="chats" type="button">Conversas</button><button class="tab" data-tab="logs" type="button">Registros</button></nav>
+      <section id="usersPanel" class="panel"><div class="panel-head"><div><h2>Contas cadastradas</h2><p class="muted">Banir impede o login; excluir remove a conta e o conteúdo associado.</p></div><button id="refreshUsers" class="button secondary" type="button">Atualizar</button></div><div id="usersList" class="table-wrap"></div></section>
+      <section id="chatsPanel" class="panel hidden"><div class="panel-head"><div><h2>Conversas</h2><p class="muted">Apague mensagens de uma conversa ou remova a conversa inteira.</p></div><button id="refreshChats" class="button secondary" type="button">Atualizar</button></div><div id="chatsList" class="table-wrap"></div></section>
+      <section id="logsPanel" class="panel hidden"><div class="panel-head"><div><h2>Eventos recentes</h2><p class="muted">Metadados de atividade. Senhas e conteúdo privado das mensagens não são registrados.</p></div><button id="refreshLogs" class="button secondary" type="button">Atualizar</button></div><pre id="logsList" class="logs-list">Carregando...</pre></section>
+      <footer class="admin-footer">O painel é protegido por senha administrativa. Não compartilhe essa senha ou a pasta <code>data/</code>.</footer>
+    </section>
+  </main>
+</div>
+<div id="adminToast" class="toast" role="status"></div>
+<script src="/admin.js" defer></script>
+</body></html>

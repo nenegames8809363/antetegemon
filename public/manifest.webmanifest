@@ -1,0 +1,9 @@
+{
+  "name": "Antetegemon",
+  "short_name": "Antetegemon",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#11141c",
+  "theme_color": "#161923",
+  "description": "Mensagens, grupos, fotos e áudios."
+}

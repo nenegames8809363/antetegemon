@@ -1,0 +1,12 @@
+node_modules/
+data/
+uploads/
+logs/
+.env
+*.log
+*.keystore
+*.jks
+local.properties
+.gradle/
+build/
+*/build/
