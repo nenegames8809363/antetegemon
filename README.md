@@ -1,79 +1,77 @@
-# Antetegemon 2.0 — Android + Termux
+# Antetegemon 4.0
 
-Mensageiro auto-hospedado com mensagens privadas e em grupo, fotos, áudios, painel administrativo e console Python. O celular funciona como servidor; o Cloudflare Tunnel fornece um endereço HTTPS temporário.
+Mensageiro self-hosted para Termux/Android com cliente web e app Android WebView.
 
-## Instalação / atualização
+## Recursos
 
-Pare as sessões antigas do Node e do `cloudflared` com `Ctrl+C` antes de atualizar. Entre na pasta onde está o `server.js` antigo. Faça backup dos dados antes de substituir os arquivos:
+- Contas com senha derivada via scrypt; sessão por cookie HttpOnly.
+- Conversas privadas e grupos; mensagens de texto, fotos e áudios até 20 MB.
+- Respostas, reações por emoji, edição/exclusão de mensagens próprias.
+- Indicador de digitação, status enviada/entregue/lida e pesquisa por conversas/mensagens.
+- Perfil com foto, nome, bio e cor de destaque; temas e interface compacta.
+- Web Push em navegadores compatíveis e avisos locais no app Android enquanto a sessão está ativa.
+- Chamadas de voz individuais via WebRTC, com sinalização pelo Socket.IO.
+- Banco JSON criptografado em repouso com AES-256-GCM. A senha de cada conta continua derivada com scrypt.
+- App Android que encontra o túnel pelo `server.json` público do repositório, sem pedir o link a cada abertura.
+- APK debug compilado pelo GitHub Actions.
 
-```sh
+## Atualização do servidor existente
+
+**Pare o servidor antigo com Ctrl+C. Faça backup da pasta `data/` inteira e de `uploads/` antes de atualizar.** A pasta `data/` contém `secret.key`, que é necessária para abrir o banco criptografado. Não publique nem envie esses backups ao GitHub.
+
+```bash
 cd ~/antetegemon/antetegemon
-BACKUP="$HOME/antetegemon-backup-$(date +%Y%m%d-%H%M%S)"
-mkdir -p "$BACKUP"
-[ -d data ] && cp -a data "$BACKUP/"
-[ -d uploads ] && cp -a uploads "$BACKUP/"
+mkdir -p "$HOME/antetegemon-backup"
+cp -a data uploads "$HOME/antetegemon-backup/" 2>/dev/null || true
 ```
 
-Extraia o ZIP novo **dentro desta pasta**, substituindo os arquivos do aplicativo. O ZIP não contém `data/`, `uploads/` nem `logs/`; portanto, contas, conversas e chaves antigas não são sobrescritas.
+Extraia o ZIP atualizado por cima da pasta atual, preservando `data/` e `uploads/`, então inicie:
 
-Depois execute:
-
-```sh
+```bash
 bash start.sh
 ```
 
-O script instala dependências Node se necessário, inicia o servidor, cria um Cloudflare Quick Tunnel, mostra o endereço público e inicia o console Python. `Ctrl+C` encerra os processos iniciados pelo script.
+No primeiro início da versão 4, um `database.json` antigo em texto é migrado automaticamente para um envelope AES-256-GCM. Mantenha `data/secret.key` e o backup offline. Se perder essa chave, o banco criptografado não poderá ser lido.
 
-## Endereços
+## Descoberta automática do servidor
 
-- App: `https://SEU-ENDERECO.trycloudflare.com`
-- Painel administrativo: `https://SEU-ENDERECO.trycloudflare.com/admin`
-- Console Python: janela atual do Termux, com prompt `ante>`
-- Servidor local: `http://127.0.0.1:3000`
+1. O workflow do GitHub embute no APK a URL `raw.githubusercontent.com/<owner>/<repo>/<branch>/server.json`.
+2. `start.sh` cria o Quick Tunnel, grava a URL atual em `server.json` e tenta publicar somente esse arquivo no branch atual do repositório.
+3. Ao abrir, o APK lê o registro, testa `/api/health` e carrega a URL válida. Se o Socket.IO ficar desconectado por alguns segundos, o cliente Android faz nova descoberta automaticamente. Se o registro não responder, tenta o endereço salvo e a URL de reserva `https://los-prefers-yacht-dairy.trycloudflare.com`.
 
-O endereço Quick Tunnel muda quando um novo túnel é criado. A sessão do `cloudflared` e o servidor precisam permanecer ativos. O Android pode suspender processos em segundo plano; desative a otimização de bateria do Termux e mantenha o aparelho carregado.
+Para publicar o registro automaticamente, o repositório precisa ser público, ter `origin` apontando para GitHub e o Termux precisa ter GitHub CLI autenticado (`gh auth login`). O script não coloca token no APK nem no código. Se o push falhar, o app só poderá usar o último endereço publicado/salvo.
 
-## Administração
+**Limite Cloudflare:** Quick Tunnels escolhem um subdomínio aleatório e temporário; não é possível forçar ou reservar um hostname `trycloudflare.com`. O `server.json` resolve a rotação do endereço, mas depende de o Termux conseguir atualizar o arquivo no GitHub. Para um hostname permanente, é necessário um domínio próprio e um Named Tunnel configurado no Cloudflare.
 
-Na primeira inicialização, o script exibe uma senha administrativa aleatória. Ela também fica em `data/admin-password.txt`, com permissões privadas. Não compartilhe esse arquivo nem a pasta `data/`.
+## Chamadas de voz
 
-Painel web `/admin`: visualizar estatísticas, contas, conversas e logs; banir/desbanir e excluir contas; apagar mensagens; limpar ou excluir conversas.
+Chamadas são entre duas pessoas em conversa privada. O projeto inclui STUN público de exemplo. Algumas redes móveis/roteadores bloqueiam a conexão direta; para maior compatibilidade, configure credenciais de um servidor TURN confiável como variáveis de ambiente no Termux, sem gravá-las no repositório:
 
-Console Python: digite `help` para ver os comandos disponíveis. Os comandos incluem `stats`, `users`, `chats`, `ban`, `unban`, `deluser`, `delmsg`, `clearchat` e `delchat`. O console acompanha novos eventos do log enquanto está aberto.
+```bash
+export TURN_URL='turn:SEU_SERVIDOR:3478?transport=udp'
+export TURN_USERNAME='SEU_USUARIO'
+export TURN_CREDENTIAL='SUA_CREDENCIAL'
+```
 
-## Armazenamento
+Depois inicie `bash start.sh` no mesmo shell. O TURN pode ser um serviço pago. Sem TURN, chamadas podem não conectar em algumas operadoras/redes.
 
-- `data/database.json`: contas, hashes de senha, conversas, mensagens e metadados de mídia.
-- `data/secret.key`: chave privada para sessões.
-- `data/admin-password.txt`: senha administrativa inicial.
-- `uploads/`: arquivos de foto e áudio, com nomes aleatórios.
-- `logs/antetegemon.log`: eventos em JSON por linha; rotaciona em 5 MB para `antetegemon.log.1`.
-- `logs/runtime.log`: saída do processo Node.
-- `logs/tunnel.log`: saída do Cloudflare Tunnel.
+## Notificações
 
-As senhas das contas são derivadas com `scrypt` e salt individual. Senhas, tokens e texto privado das mensagens não são copiados para o log de eventos. O histórico de conversas permanece no banco de dados.
+No painel de personalização, ative **Notificações push** em navegadores compatíveis. O app Android tenta mostrar notificações locais quando recebe eventos com a WebView ativa. Push nativo garantido após o processo Android ser encerrado exigiria integração FCM própria e configuração de projeto Firebase; não é prometido por esta versão.
 
-## Limites e formatos
+## Segurança e limites importantes
 
-- Texto: até 4.000 caracteres por mensagem.
-- Fotos e áudios: até 20 MB por arquivo.
-- Fotos: JPEG, PNG, WebP, GIF, AVIF e HEIC/HEIF.
-- Áudios: WebM, Ogg, MP4/M4A, MP3, WAV, AAC e 3GP.
-- Gravação de áudio depende da permissão de microfone e do suporte do navegador a `MediaRecorder`.
-- Uploads são servidos somente a usuários autenticados que participem da conversa correspondente.
+- HTTPS do Cloudflare protege o tráfego entre cliente e túnel.
+- `data/database.json`, novos anexos de imagem/áudio e novas fotos de perfil ficam criptografados em repouso com AES-256-GCM usando `data/secret.key`. Anexos antigos criados antes da versão 4 continuam no formato anterior até serem removidos; não são convertidos automaticamente.
+- **Isto não é criptografia ponta a ponta (E2EE).** O servidor precisa processar mensagens para pesquisa, armazenamento e administração e, portanto, o operador do servidor ainda pode acessar o conteúdo. Não use para guardar informações altamente sensíveis.
+- Chamadas WebRTC criptografam o transporte de mídia entre os participantes, mas a sinalização passa pelo servidor.
+- Não coloque `data/`, `uploads/`, `logs/`, senhas, `.env`, credenciais TURN, tokens, chaves privadas ou arquivos de assinatura Android no repositório público.
+- O banco JSON é adequado para uso pessoal/testes com baixo volume, não para muitos usuários simultâneos.
 
-## Limitações importantes
+## Compilar APK
 
-Esta é uma versão experimental para uso pessoal/testes, não um serviço de produção. Não possui criptografia ponta a ponta, chamadas de voz/vídeo, recuperação de senha, moderação automatizada, alta disponibilidade nem backups automáticos externos. O Quick Tunnel não oferece garantia de disponibilidade e seu URL é público; qualquer pessoa que conheça o endereço pode tentar criar uma conta. Use apenas senhas exclusivas e contas de teste enquanto estiver avaliando o servidor.
+Envie as mudanças para o branch `main`. Em GitHub → Actions → **Build Antetegemon Android APK**, baixe o artefato `antetegemon-debug-apk`. O APK debug é assinado automaticamente com a chave de debug do Gradle.
 
-Faça backup periódico de **data/** e **uploads/**. Para restaurar, pare o servidor e devolva essas pastas ao projeto.
+## Atualizar dependências do servidor
 
-## Cliente Android e compilação automática
-
-O projeto `android/` contém um cliente nativo Kotlin baseado em WebView. Ele se conecta por HTTPS ao servidor que continua rodando no Termux; o APK não substitui nem hospeda o backend Node.js. No primeiro início do aplicativo, informe o endereço HTTPS atual do Cloudflare Tunnel. Como o Quick Tunnel troca de endereço quando é recriado, atualize-o pelo menu do aplicativo quando isso acontecer.
-
-O workflow `.github/workflows/android-apk.yml` compila o APK de depuração em cada push na branch `main` que altere `android/` ou o próprio workflow, além de permitir execução manual. Para baixar, abra **Actions**, entre na execução mais recente e baixe o artefato `antetegemon-debug-apk`.
-
-O cliente Android adiciona seleção nativa de arquivos, permissão de microfone para o gravador web existente e uma ponte de notificações locais enquanto a página Socket.IO continua ativa. Isso não equivale a notificações push confiáveis em segundo plano.
-
-**Estado das funções:** esta integração não implementa reações, respostas, indicador de digitação, recibos de entrega/leitura, edição/exclusão pelo usuário, foto de perfil, pesquisa de histórico, chamadas de voz ou criptografia ponta a ponta. HTTPS protege o transporte, mas as mensagens atuais continuam armazenadas pelo servidor sem E2EE. Consulte `android/README.md` antes de distribuir o APK.
+`start.sh` executa `npm install --omit=dev --no-audit --no-fund` quando detectar dependências ausentes, incluindo `web-push`.

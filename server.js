@@ -10,6 +10,7 @@ const jwt = require('jsonwebtoken');
 const cookieParser = require('cookie-parser');
 const multer = require('multer');
 const { Server } = require('socket.io');
+const webPush = require('web-push');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = '0.0.0.0';
@@ -33,6 +34,34 @@ if (!fs.existsSync(SECRET_FILE)) {
 }
 try { fs.chmodSync(SECRET_FILE, 0o600); } catch {}
 const SECRET = fs.readFileSync(SECRET_FILE);
+const DB_KEY = crypto.createHash('sha256').update(SECRET).digest();
+const DB_ENCRYPTED_PREFIX = 'ANTE-DB-ENC:v1:';
+function decryptDatabaseText(value) {
+  if (!value.startsWith(DB_ENCRYPTED_PREFIX)) return value;
+  const parts = value.slice(DB_ENCRYPTED_PREFIX.length).split(':');
+  if (parts.length !== 3) throw new Error('Arquivo de banco criptografado inválido.');
+  const decipher = crypto.createDecipheriv('aes-256-gcm', DB_KEY, Buffer.from(parts[0], 'hex'));
+  decipher.setAuthTag(Buffer.from(parts[1], 'hex'));
+  return Buffer.concat([decipher.update(Buffer.from(parts[2], 'base64')), decipher.final()]).toString('utf8');
+}
+function encryptDatabaseText(value) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', DB_KEY, iv);
+  const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+  return DB_ENCRYPTED_PREFIX + [iv.toString('hex'), cipher.getAuthTag().toString('hex'), encrypted.toString('base64')].join(':');
+}
+
+function encryptContentBuffer(value) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', DB_KEY, iv);
+  const data = Buffer.concat([cipher.update(value), cipher.final()]);
+  return { data, iv: iv.toString('hex'), tag: cipher.getAuthTag().toString('hex') };
+}
+function decryptContentBuffer(value, ivHex, tagHex) {
+  const decipher = crypto.createDecipheriv('aes-256-gcm', DB_KEY, Buffer.from(ivHex, 'hex'));
+  decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+  return Buffer.concat([decipher.update(value), decipher.final()]);
+}
 
 let adminPassword;
 if (!fs.existsSync(ADMIN_PASSWORD_FILE)) {
@@ -45,6 +74,17 @@ if (!fs.existsSync(ADMIN_PASSWORD_FILE)) {
 if (adminPassword.length < 24) {
   throw new Error('A senha administrativa em data/admin-password.txt é inválida. Faça backup e gere uma nova senha forte.');
 }
+
+const PUSH_KEYS_FILE = path.join(DATA_DIR, 'vapid-keys.json');
+let vapidKeys;
+try {
+  vapidKeys = JSON.parse(fs.readFileSync(PUSH_KEYS_FILE, 'utf8'));
+} catch {
+  vapidKeys = webPush.generateVAPIDKeys();
+  fs.writeFileSync(PUSH_KEYS_FILE, JSON.stringify(vapidKeys), { mode: 0o600 });
+}
+try { fs.chmodSync(PUSH_KEYS_FILE, 0o600); } catch {}
+webPush.setVapidDetails('mailto:antetegemon@localhost', vapidKeys.publicKey, vapidKeys.privateKey);
 
 function writeLog(level, event, details = {}) {
   const safe = {};
@@ -69,8 +109,11 @@ function writeLog(level, event, details = {}) {
 
 const blankDb = { users: [], chats: [], messages: [] };
 let db;
+let migrateDatabaseEncryption = false;
 try {
-  db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+  const rawDatabase = fs.readFileSync(DB_FILE, 'utf8');
+  migrateDatabaseEncryption = !rawDatabase.startsWith(DB_ENCRYPTED_PREFIX);
+  db = JSON.parse(decryptDatabaseText(rawDatabase));
   if (!db || typeof db !== 'object') throw new Error('Formato inválido');
 } catch (error) {
   if (fs.existsSync(DB_FILE)) {
@@ -84,11 +127,15 @@ for (const key of Object.keys(blankDb)) if (!Array.isArray(db[key])) db[key] = [
 for (const user of db.users) if (typeof user.banned !== 'boolean') user.banned = false;
 for (const message of db.messages) {
   if (!message.type) message.type = message.media?.kind || 'text';
+  if (!Array.isArray(message.deliveredTo)) message.deliveredTo = [];
+  if (!Array.isArray(message.readBy)) message.readBy = [];
+  if (!Array.isArray(message.reactions)) message.reactions = [];
+  for (const reaction of message.reactions) if (!Array.isArray(reaction.userIds)) reaction.userIds = [];
 }
 
 function saveDb() {
   const temporary = DB_FILE + '.tmp';
-  fs.writeFileSync(temporary, JSON.stringify(db), { mode: 0o600 });
+  fs.writeFileSync(temporary, encryptDatabaseText(JSON.stringify(db)), { mode: 0o600 });
   try { fs.chmodSync(temporary, 0o600); } catch {}
   fs.renameSync(temporary, DB_FILE);
   try { fs.chmodSync(DB_FILE, 0o600); } catch {}
@@ -96,7 +143,7 @@ function saveDb() {
 function id() { return crypto.randomUUID(); }
 function cleanUser(user) {
   if (!user) return null;
-  return { id: user.id, username: user.username, displayName: user.displayName, createdAt: user.createdAt };
+  return { id: user.id, username: user.username, displayName: user.displayName, createdAt: user.createdAt, bio: user.bio || '', accentColor: user.accentColor || '#8a6cf0', avatarUrl: user.avatarFilename ? `/avatar/${encodeURIComponent(user.avatarFilename)}?v=${user.profileUpdatedAt || 0}` : null };
 }
 function adminUser(user) {
   return { ...cleanUser(user), banned: Boolean(user.banned), bannedAt: user.bannedAt || null, bannedReason: user.bannedReason || '' };
@@ -172,10 +219,10 @@ function chatSummary(chat, userId) {
     type: chat.type,
     title: chat.type === 'group' ? chat.title : (other?.displayName || other?.username || 'Conversa'),
     members,
-    lastMessage: last ? { text: messagePreview(last), createdAt: last.createdAt, senderId: last.senderId, type: last.type || 'text' } : null
+    lastMessage: last ? { text: messagePreview(last), createdAt: last.createdAt, senderId: last.senderId, type: last.type || 'text', editedAt: last.editedAt || null } : null
   };
 }
-function serializeMessage(message) {
+function serializeMessage(message, viewerId = '') {
   return {
     id: message.id,
     chatId: message.chatId,
@@ -190,13 +237,32 @@ function serializeMessage(message) {
       size: message.media.size,
       originalName: message.media.originalName
     } : null,
-    createdAt: message.createdAt
+    createdAt: message.createdAt,
+    editedAt: message.editedAt || null,
+    replyTo: message.replyToId ? (() => {
+      const original = db.messages.find(item => item.id === message.replyToId);
+      return original ? { id: original.id, senderName: cleanUser(db.users.find(user => user.id === original.senderId))?.displayName || 'Mensagem', text: String(original.text || (original.media?.kind === 'image' ? '📷 Foto' : original.media?.kind === 'audio' ? '🎙️ Áudio' : '')).slice(0, 180) } : null;
+    })() : null,
+    reactions: (message.reactions || []).map(item => ({ emoji: item.emoji, count: item.userIds.length, mine: item.userIds.includes(viewerId), userIds: item.userIds })),
+    deliveredTo: message.deliveredTo || [],
+    readBy: message.readBy || []
   };
 }
 function deleteMediaFile(message) {
   const filename = message?.media?.filename;
   if (!filename || path.basename(filename) !== filename) return;
   try { fs.rmSync(path.join(UPLOAD_DIR, filename), { force: true }); } catch {}
+}
+const onlineUsers = new Map();
+function markDeliveredIfOnline(message, chat) {
+  for (const memberId of chat.members) {
+    if (memberId !== message.senderId && (onlineUsers.get(memberId) || 0) > 0 && !message.deliveredTo.includes(memberId)) message.deliveredTo.push(memberId);
+  }
+}
+function emitMessageStatus(message) {
+  const payload = { messageId: message.id, chatId: message.chatId, deliveredTo: message.deliveredTo || [], readBy: message.readBy || [] };
+  const chat = db.chats.find(item => item.id === message.chatId);
+  if (chat) for (const member of chat.members) io.to(member).emit('message:status', payload);
 }
 function emitChatUpdated(chat) {
   for (const member of chat.members) io.to(member).emit('chat:updated', { chatId: chat.id });
@@ -230,7 +296,7 @@ function authRateLimit(req, res, next) {
   next();
 }
 
-app.get('/api/health', (_req, res) => res.json({ name: 'antetegemon', version: '2.0.0', status: 'online', time: Date.now() }));
+app.get('/api/health', (_req, res) => res.json({ name: 'antetegemon', version: '4.0.0', status: 'online', time: Date.now() }));
 
 app.post('/api/register', authRateLimit, async (req, res) => {
   try {
@@ -279,6 +345,128 @@ app.post('/api/logout', (req, res) => {
 });
 app.get('/api/me', auth, (req, res) => res.json({ user: cleanUser(req.user) }));
 
+app.get('/api/rtc-config', auth, (_req, res) => {
+  const iceServers = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+  const turnUrl = process.env.TURN_URL || '';
+  if (turnUrl) iceServers.push({ urls: turnUrl.split(',').map(value => value.trim()).filter(Boolean), username: process.env.TURN_USERNAME || '', credential: process.env.TURN_CREDENTIAL || '' });
+  res.json({ iceServers });
+});
+
+app.get('/api/push/vapid-key', auth, (_req, res) => res.json({ publicKey: vapidKeys.publicKey }));
+app.post('/api/push/subscribe', auth, (req, res) => {
+  const subscription = req.body?.subscription;
+  if (!subscription?.endpoint || !subscription?.keys?.p256dh || !subscription?.keys?.auth) return res.status(400).json({ error: 'Inscrição de notificação inválida.' });
+  if (String(subscription.endpoint).length > 3000) return res.status(400).json({ error: 'Endpoint muito longo.' });
+  let pushHost = '';
+  try {
+    const endpoint = new URL(subscription.endpoint);
+    pushHost = endpoint.hostname.toLowerCase();
+    const supportedPushHost = pushHost === 'fcm.googleapis.com' || pushHost.endsWith('.push.services.mozilla.com') || pushHost === 'web.push.apple.com' || pushHost.endsWith('.notify.windows.com');
+    if (endpoint.protocol !== 'https:' || !supportedPushHost || endpoint.username || endpoint.password) throw new Error('invalid endpoint');
+  } catch {
+    return res.status(400).json({ error: 'Provedor de notificações não reconhecido.' });
+  }
+  req.user.pushSubscriptions = Array.isArray(req.user.pushSubscriptions) ? req.user.pushSubscriptions : [];
+  req.user.pushSubscriptions = req.user.pushSubscriptions.filter(item => item.endpoint !== subscription.endpoint);
+  req.user.pushSubscriptions.push(subscription);
+  req.user.pushSubscriptions = req.user.pushSubscriptions.slice(-8);
+  saveDb();
+  res.json({ ok: true });
+});
+
+async function notifyUser(userId, title, body, url = '/') {
+  const user = db.users.find(item => item.id === userId);
+  if (!user?.pushSubscriptions?.length) return;
+  const payload = JSON.stringify({ title: String(title).slice(0, 80), body: String(body).slice(0, 160), url });
+  const kept = [];
+  for (const subscription of user.pushSubscriptions) {
+    try { await webPush.sendNotification(subscription, payload, { TTL: 60 * 60 }); kept.push(subscription); }
+    catch (error) { if (error.statusCode !== 404 && error.statusCode !== 410) kept.push(subscription); }
+  }
+  user.pushSubscriptions = kept;
+  saveDb();
+}
+
+app.patch('/api/profile', auth, (req, res) => {
+  const displayName = String(req.body?.displayName ?? req.user.displayName).trim().slice(0, 32);
+  const bio = String(req.body?.bio ?? req.user.bio ?? '').trim().slice(0, 120);
+  const accentColor = String(req.body?.accentColor ?? req.user.accentColor ?? '#8a6cf0');
+  if (!displayName) return res.status(400).json({ error: 'O nome de exibição não pode ficar vazio.' });
+  if (!/^#[0-9a-fA-F]{6}$/.test(accentColor)) return res.status(400).json({ error: 'Cor de destaque inválida.' });
+  req.user.displayName = displayName;
+  req.user.bio = bio;
+  req.user.accentColor = accentColor;
+  req.user.profileUpdatedAt = Date.now();
+  saveDb();
+  const user = cleanUser(req.user);
+  for (const member of db.chats.filter(chat => chat.members.includes(req.user.id)).flatMap(chat => chat.members)) io.to(member).emit('profile:updated', user);
+  res.json({ user });
+});
+
+const avatarStorage = multer.diskStorage({
+  destination: (_req, _file, callback) => callback(null, UPLOAD_DIR),
+  filename: (_req, file, callback) => {
+    const ext = ({ 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif' })[String(file.mimetype).split(';')[0].toLowerCase()] || '.img';
+    callback(null, 'avatar-' + crypto.randomUUID() + ext);
+  }
+});
+const avatarUpload = multer({ storage: avatarStorage, limits: { fileSize: 5 * 1024 * 1024, files: 1 }, fileFilter: (_req, file, callback) => {
+  if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(String(file.mimetype).split(';')[0].toLowerCase())) return callback(new Error('Use JPG, PNG, WEBP ou GIF.'));
+  callback(null, true);
+} });
+app.post('/api/profile/avatar', auth, (req, res) => {
+  avatarUpload.single('avatar')(req, res, error => {
+    if (error) return res.status(error.code === 'LIMIT_FILE_SIZE' ? 413 : 415).json({ error: error.message || 'Não foi possível enviar a foto.' });
+    if (!req.file) return res.status(400).json({ error: 'Selecione uma imagem.' });
+    const previous = req.user.avatarFilename;
+    try {
+      const encrypted = encryptContentBuffer(fs.readFileSync(req.file.path));
+      fs.writeFileSync(req.file.path, encrypted.data, { mode: 0o600 });
+      req.user.avatarEncrypted = true;
+      req.user.avatarIv = encrypted.iv;
+      req.user.avatarTag = encrypted.tag;
+      req.user.avatarMime = String(req.file.mimetype || 'image/jpeg').split(';')[0];
+    } catch (error) {
+      try { fs.rmSync(req.file.path, { force: true }); } catch {}
+      return res.status(500).json({ error: 'Não foi possível criptografar a foto de perfil.' });
+    }
+    req.user.avatarFilename = req.file.filename;
+    req.user.profileUpdatedAt = Date.now();
+    try { fs.chmodSync(req.file.path, 0o600); } catch {}
+    saveDb();
+    if (previous && previous !== req.user.avatarFilename && /^avatar-[a-f0-9-]+\./.test(previous)) { try { fs.rmSync(path.join(UPLOAD_DIR, previous), { force: true }); } catch {} }
+    const user = cleanUser(req.user);
+    for (const member of db.chats.filter(chat => chat.members.includes(req.user.id)).flatMap(chat => chat.members)) io.to(member).emit('profile:updated', user);
+    res.json({ user });
+  });
+});
+app.get('/avatar/:filename', auth, (req, res) => {
+  const filename = path.basename(req.params.filename);
+  const owner = db.users.find(user => user.avatarFilename === filename);
+  const file = path.join(UPLOAD_DIR, filename);
+  if (!owner || !fs.existsSync(file) || !filename.startsWith('avatar-')) return res.sendStatus(404);
+  try {
+    const stored = fs.readFileSync(file);
+    const image = owner.avatarEncrypted ? decryptContentBuffer(stored, owner.avatarIv, owner.avatarTag) : stored;
+    res.set({ 'Content-Type': owner.avatarMime || 'image/jpeg', 'Content-Length': String(image.length), 'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff' });
+    res.end(image);
+  } catch {
+    res.sendStatus(404);
+  }
+});
+
+app.get('/api/search', auth, (req, res) => {
+  const query = String(req.query.q || '').trim().toLowerCase().slice(0, 100);
+  if (query.length < 2) return res.json({ chats: [], messages: [] });
+  const allowed = db.chats.filter(chat => chat.members.includes(req.user.id));
+  const chatMatches = allowed.map(chat => chatSummary(chat, req.user.id)).filter(chat => chat.title.toLowerCase().includes(query));
+  const ids = new Set(allowed.map(chat => chat.id));
+  const messageMatches = db.messages.filter(message => ids.has(message.chatId) && (String(message.text || '').toLowerCase().includes(query)))
+    .sort((a, b) => b.createdAt - a.createdAt).slice(0, 60)
+    .map(message => ({ ...serializeMessage(message, req.user.id), chatTitle: chatSummary(allowed.find(chat => chat.id === message.chatId), req.user.id).title }));
+  res.json({ chats: chatMatches, messages: messageMatches });
+});
+
 app.get('/api/users', auth, (req, res) => {
   const query = String(req.query.q || '').trim().toLowerCase();
   if (query.length < 2) return res.json({ users: [] });
@@ -325,17 +513,22 @@ app.get('/api/chats/:id/messages', auth, (req, res) => {
   const chat = chatForUser(req.params.id, req.user.id);
   if (!chat) return res.status(404).json({ error: 'Conversa não encontrada.' });
   const messages = db.messages.filter(message => message.chatId === chat.id)
-    .sort((a, b) => a.createdAt - b.createdAt).slice(-300).map(serializeMessage);
+    .sort((a, b) => a.createdAt - b.createdAt).slice(-300).map(message => serializeMessage(message, req.user.id));
   res.json({ messages });
 });
 
-function createTextMessage(chat, user, text) {
-  const message = { id: id(), chatId: chat.id, senderId: user.id, text, type: 'text', createdAt: Date.now() };
+function createTextMessage(chat, user, text, replyToId = null) {
+  const reply = replyToId ? db.messages.find(item => item.id === replyToId && item.chatId === chat.id) : null;
+  if (replyToId && !reply) throw new Error('A mensagem respondida não existe nesta conversa.');
+  const message = { id: id(), chatId: chat.id, senderId: user.id, text, type: 'text', createdAt: Date.now(), replyToId: reply?.id || null, deliveredTo: [], readBy: [], reactions: [] };
+  markDeliveredIfOnline(message, chat);
   db.messages.push(message);
   saveDb();
   const outgoing = serializeMessage(message);
   for (const member of chat.members) io.to(member).emit('message:new', outgoing);
+  emitMessageStatus(message);
   emitChatUpdated(chat);
+  for (const member of chat.members) if (member !== user.id) notifyUser(member, user.displayName || user.username, text || 'Nova mensagem', '/');
   writeLog('INFO', 'MESSAGE_CREATED', { messageId: message.id, chatId: chat.id, sender: user.username, type: 'text', chars: text.length });
   return outgoing;
 }
@@ -344,7 +537,68 @@ app.post('/api/chats/:id/messages', auth, (req, res) => {
   if (!chat) return res.status(404).json({ error: 'Conversa não encontrada.' });
   const text = String(req.body?.text || '').trim();
   if (!text || text.length > 4000) return res.status(400).json({ error: 'A mensagem deve ter entre 1 e 4000 caracteres.' });
-  res.json({ message: createTextMessage(chat, req.user, text) });
+  try { res.json({ message: createTextMessage(chat, req.user, text, req.body?.replyToId || null) }); }
+  catch (error) { res.status(400).json({ error: error.message }); }
+});
+
+app.post('/api/chats/:id/read', auth, (req, res) => {
+  const chat = chatForUser(req.params.id, req.user.id);
+  if (!chat) return res.status(404).json({ error: 'Conversa não encontrada.' });
+  let changed = false;
+  for (const message of db.messages) {
+    if (message.chatId !== chat.id || message.senderId === req.user.id) continue;
+    message.deliveredTo = Array.isArray(message.deliveredTo) ? message.deliveredTo : [];
+    message.readBy = Array.isArray(message.readBy) ? message.readBy : [];
+    if (!message.deliveredTo.includes(req.user.id)) { message.deliveredTo.push(req.user.id); changed = true; }
+    if (!message.readBy.includes(req.user.id)) { message.readBy.push(req.user.id); changed = true; }
+    emitMessageStatus(message);
+  }
+  if (changed) saveDb();
+  res.json({ ok: true });
+});
+
+app.patch('/api/messages/:id', auth, (req, res) => {
+  const message = db.messages.find(item => item.id === req.params.id);
+  if (!message || message.senderId !== req.user.id || !chatForUser(message.chatId, req.user.id)) return res.status(404).json({ error: 'Mensagem não encontrada ou não pertence a você.' });
+  const text = String(req.body?.text || '').trim();
+  if (!text || text.length > 4000 || message.media) return res.status(400).json({ error: 'Só é possível editar mensagens de texto com até 4000 caracteres.' });
+  message.text = text;
+  message.editedAt = Date.now();
+  saveDb();
+  const outgoing = serializeMessage(message);
+  const chat = db.chats.find(item => item.id === message.chatId);
+  for (const member of chat.members) io.to(member).emit('message:updated', outgoing);
+  emitChatUpdated(chat);
+  res.json({ message: outgoing });
+});
+
+app.delete('/api/messages/:id', auth, (req, res) => {
+  const message = db.messages.find(item => item.id === req.params.id);
+  if (!message || message.senderId !== req.user.id || !chatForUser(message.chatId, req.user.id)) return res.status(404).json({ error: 'Mensagem não encontrada ou não pertence a você.' });
+  const chat = db.chats.find(item => item.id === message.chatId);
+  removeMessage(message);
+  saveDb();
+  for (const member of chat.members) io.to(member).emit('message:deleted', { messageId: message.id, chatId: chat.id, by: req.user.id });
+  emitChatUpdated(chat);
+  res.json({ ok: true });
+});
+
+app.post('/api/messages/:id/reactions', auth, (req, res) => {
+  const message = db.messages.find(item => item.id === req.params.id);
+  if (!message || !chatForUser(message.chatId, req.user.id)) return res.status(404).json({ error: 'Mensagem não encontrada.' });
+  const emoji = String(req.body?.emoji || '').trim();
+  if (!emoji || emoji.length > 12) return res.status(400).json({ error: 'Emoji inválido.' });
+  message.reactions = Array.isArray(message.reactions) ? message.reactions : [];
+  let reaction = message.reactions.find(item => item.emoji === emoji);
+  if (!reaction) { reaction = { emoji, userIds: [] }; message.reactions.push(reaction); }
+  if (reaction.userIds.includes(req.user.id)) reaction.userIds = reaction.userIds.filter(uid => uid !== req.user.id);
+  else reaction.userIds.push(req.user.id);
+  message.reactions = message.reactions.filter(item => item.userIds.length > 0);
+  saveDb();
+  const payload = serializeMessage(message);
+  const chat = db.chats.find(item => item.id === message.chatId);
+  for (const member of chat.members) io.to(member).emit('message:updated', payload);
+  res.json({ message: payload });
 });
 
 const mimeExtensions = {
@@ -386,13 +640,27 @@ app.post('/api/chats/:id/upload', auth, (req, res) => {
     try { fs.chmodSync(req.file.path, 0o600); } catch {}
     const mime = String(req.file.mimetype || '').split(';')[0].trim().toLowerCase();
     const kind = mime.startsWith('image/') ? 'image' : 'audio';
+    let encryptedMedia;
+    try {
+      encryptedMedia = encryptContentBuffer(fs.readFileSync(req.file.path));
+      fs.writeFileSync(req.file.path, encryptedMedia.data, { mode: 0o600 });
+    } catch (error) {
+      try { fs.rmSync(req.file.path, { force: true }); } catch {}
+      writeLog('ERROR', 'MEDIA_ENCRYPTION_FAILED', { error: error.message });
+      return res.status(500).json({ error: 'Não foi possível criptografar o arquivo.' });
+    }
     const caption = String(req.body?.caption || '').trim().slice(0, 500);
     const originalName = path.basename(String(req.file.originalname || (kind === 'image' ? 'imagem' : 'audio'))).replace(/[\r\n\0]/g, '').slice(0, 100);
     const message = {
       id: id(), chatId: chat.id, senderId: req.user.id, text: caption, type: kind,
-      media: { kind, filename: req.file.filename, mimeType: mime, size: req.file.size, originalName },
-      createdAt: Date.now()
+      media: { kind, filename: req.file.filename, mimeType: mime, size: req.file.size, originalName, encryptedAtRest: true, iv: encryptedMedia.iv, tag: encryptedMedia.tag },
+      createdAt: Date.now(), replyToId: req.body?.replyToId || null, deliveredTo: [], readBy: [], reactions: []
     };
+    if (message.replyToId && !db.messages.some(item => item.id === message.replyToId && item.chatId === chat.id)) {
+      try { fs.rmSync(req.file.path, { force: true }); } catch {}
+      return res.status(400).json({ error: 'A mensagem respondida não existe nesta conversa.' });
+    }
+    markDeliveredIfOnline(message, chat);
     db.messages.push(message);
     try { saveDb(); }
     catch (saveError) {
@@ -402,6 +670,8 @@ app.post('/api/chats/:id/upload', auth, (req, res) => {
     }
     const outgoing = serializeMessage(message);
     for (const member of chat.members) io.to(member).emit('message:new', outgoing);
+    emitMessageStatus(message);
+    for (const member of chat.members) if (member !== req.user.id) notifyUser(member, req.user.displayName || req.user.username, kind === 'image' ? 'Enviou uma foto' : 'Enviou um áudio', '/');
     emitChatUpdated(chat);
     writeLog('INFO', 'MEDIA_MESSAGE_CREATED', { messageId: message.id, chatId: chat.id, sender: req.user.username, type: kind, bytes: req.file.size, filename: req.file.filename });
     res.json({ message: outgoing });
@@ -415,14 +685,20 @@ app.get('/media/:filename', auth, (req, res) => {
   if (!message || !chatForUser(message.chatId, req.user.id)) return res.sendStatus(404);
   const file = path.join(UPLOAD_DIR, filename);
   if (!fs.existsSync(file)) return res.sendStatus(404);
-  res.set({
-    'Content-Type': message.media.mimeType,
-    'Content-Length': String(message.media.size),
-    'Content-Disposition': 'inline',
-    'Cache-Control': 'private, max-age=300',
-    'X-Content-Type-Options': 'nosniff'
-  });
-  res.sendFile(file);
+  try {
+    const stored = fs.readFileSync(file);
+    const media = message.media.encryptedAtRest ? decryptContentBuffer(stored, message.media.iv, message.media.tag) : stored;
+    res.set({
+      'Content-Type': message.media.mimeType,
+      'Content-Length': String(media.length),
+      'Content-Disposition': 'inline',
+      'Cache-Control': 'private, max-age=300',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    res.end(media);
+  } catch {
+    res.status(500).json({ error: 'Não foi possível descriptografar a mídia. Verifique data/secret.key.' });
+  }
 });
 
 app.post('/api/admin/login', authRateLimit, (req, res) => {
@@ -577,16 +853,61 @@ io.use((socket, next) => {
   next();
 });
 io.on('connection', socket => {
-  socket.join(socket.user.id);
-  socket.on('disconnect', () => {});
+  const userId = socket.user.id;
+  onlineUsers.set(userId, (onlineUsers.get(userId) || 0) + 1);
+  socket.join(userId);
+  for (const chat of db.chats.filter(item => item.members.includes(userId))) {
+    let changed = false;
+    for (const message of db.messages) {
+      if (message.chatId !== chat.id || message.senderId === userId) continue;
+      message.deliveredTo = Array.isArray(message.deliveredTo) ? message.deliveredTo : [];
+      if (!message.deliveredTo.includes(userId)) { message.deliveredTo.push(userId); changed = true; emitMessageStatus(message); }
+    }
+    if (changed) saveDb();
+  }
+  socket.on('typing', chatId => {
+    const chat = chatForUser(String(chatId || ''), userId);
+    if (!chat) return;
+    for (const member of chat.members) if (member !== userId) io.to(member).emit('typing', { chatId: chat.id, user: cleanUser(socket.user) });
+  });
+  socket.on('call:invite', payload => {
+    const chat = chatForUser(String(payload?.chatId || ''), userId);
+    const targetId = String(payload?.targetId || '');
+    if (!chat || chat.type !== 'direct' || !chat.members.includes(targetId) || targetId === userId || !payload?.offer || typeof payload.offer !== 'object') return;
+    io.to(targetId).emit('call:incoming', { chatId: chat.id, callId: String(payload.callId || id()), caller: cleanUser(socket.user), offer: payload.offer });
+  });
+  socket.on('call:accept', payload => {
+    const chat = chatForUser(String(payload?.chatId || ''), userId);
+    const targetId = String(payload?.targetId || '');
+    if (!chat || chat.type !== 'direct' || !chat.members.includes(targetId) || !payload?.answer) return;
+    io.to(targetId).emit('call:accepted', { chatId: chat.id, callId: String(payload.callId || ''), from: userId, answer: payload.answer });
+  });
+  socket.on('call:signal', payload => {
+    const chat = chatForUser(String(payload?.chatId || ''), userId);
+    const targetId = String(payload?.targetId || '');
+    if (!chat || chat.type !== 'direct' || !chat.members.includes(targetId) || !payload?.signal) return;
+    io.to(targetId).emit('call:signal', { chatId: chat.id, callId: String(payload.callId || ''), from: userId, signal: payload.signal });
+  });
+  socket.on('call:end', payload => {
+    const chat = chatForUser(String(payload?.chatId || ''), userId);
+    const targetId = String(payload?.targetId || '');
+    if (!chat || !chat.members.includes(targetId)) return;
+    io.to(targetId).emit('call:ended', { chatId: chat.id, callId: String(payload.callId || ''), from: userId });
+  });
+  socket.on('disconnect', () => {
+    const count = Math.max(0, (onlineUsers.get(userId) || 1) - 1);
+    if (count) onlineUsers.set(userId, count); else onlineUsers.delete(userId);
+  });
 });
 
 app.get('/admin', (_req, res) => res.sendFile(path.join(ROOT, 'public', 'admin.html')));
 app.get('*', (_req, res) => res.sendFile(path.join(ROOT, 'public', 'index.html')));
 
+if (migrateDatabaseEncryption || !fs.existsSync(DB_FILE)) saveDb();
+
 server.listen(PORT, HOST, () => {
   try { fs.chmodSync(ADMIN_PASSWORD_FILE, 0o600); } catch {}
-  writeLog('INFO', 'SERVER_STARTED', { version: '2.0.0', host: HOST, port: PORT, maxUploadBytes: MAX_UPLOAD });
+  writeLog('INFO', 'SERVER_STARTED', { version: '4.0.0', host: HOST, port: PORT, maxUploadBytes: MAX_UPLOAD });
 });
 
 process.on('SIGINT', () => { writeLog('INFO', 'SERVER_STOPPING', {}); server.close(() => process.exit(0)); });

@@ -41,6 +41,7 @@
       <div class="sidebar-head">
         <div class="sidebar-title-row"><h2>Conversas</h2><button id="newGroup" class="round-button" type="button" title="Criar grupo" aria-label="Criar grupo">＋</button></div>
         <label class="search-box"><span>⌕</span><input id="userSearch" type="search" autocomplete="off" placeholder="Buscar pessoas..."></label>
+        <label class="search-box message-search-box"><span>⌕</span><input id="messageSearch" type="search" autocomplete="off" placeholder="Buscar conversas e mensagens..."></label>
         <div id="searchResults" class="search-results"></div>
       </div>
       <div id="chatList" class="chat-list"><div class="empty-note">Suas conversas vão aparecer aqui.</div></div>
@@ -63,9 +64,12 @@
           <button id="back" class="icon-button mobile-back" type="button" aria-label="Voltar">‹</button>
           <div id="chatAvatar" class="chat-avatar">A</div>
           <div class="chat-heading"><strong id="chatTitle">Conversa</strong><span id="chatSubtitle">Privada</span></div>
+          <button id="callButton" class="call-button" type="button" title="Ligar por voz" aria-label="Ligar por voz">☎</button>
         </header>
+        <div id="typingIndicator" class="typing-indicator" aria-live="polite"></div>
         <div id="messages" class="messages" aria-live="polite"></div>
         <div id="uploadStatus" class="upload-status" aria-live="polite"></div>
+        <div id="replyBar" class="reply-bar hidden"><span id="replyPreview"></span><button id="replyCancel" type="button" aria-label="Cancelar resposta">×</button></div>
         <form id="messageForm" class="composer">
           <div class="attachment-actions">
             <button id="photoButton" class="attach-button" type="button" aria-label="Enviar foto" title="Foto">▧</button>
@@ -89,8 +93,26 @@
     <label class="setting-row">Tema<select id="themeSelect" class="field"><option value="dark">Escuro</option><option value="light">Claro</option><option value="system">Automático</option></select></label>
     <label class="setting-row">Cor de destaque<input id="accentPicker" type="color" value="#8a6cf0"></label>
     <label class="setting-row setting-check">Interface compacta<input id="compactToggle" type="checkbox"></label>
+    <div class="profile-editor">
+      <h3>Meu perfil</h3>
+      <div class="profile-avatar-row"><div id="settingsAvatar" class="profile-avatar large-avatar">?</div><button id="profileAvatarButton" type="button" class="secondary-button">Trocar foto</button><input id="profileAvatarInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden></div>
+      <label class="setting-row">Nome<input id="profileDisplayName" class="field" maxlength="32"></label>
+      <label class="setting-row">Bio<input id="profileBio" class="field" maxlength="120" placeholder="Uma frase sobre você"></label>
+      <label class="setting-row">Cor do perfil<input id="profileAccent" type="color" value="#8a6cf0"></label>
+      <button id="profileSave" type="button" class="primary-button full-button">Salvar perfil</button>
+    </div>
+    <label class="setting-row setting-check">Notificações push<input id="notificationsToggle" type="checkbox"></label>
     <button id="settingsReset" class="secondary-button full-button" type="button">Restaurar aparência</button>
-    <button id="nativeServerChange" class="secondary-button full-button hidden" type="button">Alterar endereço do servidor</button>
+  </section>
+</div>
+<div id="callPanel" class="call-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="callTitle">
+  <section class="call-card">
+    <div class="call-orb">♫</div>
+    <h2 id="callTitle">Chamada de voz</h2>
+    <p id="callStatus">Conectando...</p>
+    <div id="incomingCallActions" class="call-actions hidden"><button id="acceptCall" class="primary-button" type="button">Atender</button><button id="declineCall" class="secondary-button" type="button">Recusar</button></div>
+    <button id="endCall" class="end-call-button" type="button">Encerrar chamada</button>
+    <audio id="remoteAudio" autoplay playsinline></audio>
   </section>
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>

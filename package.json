@@ -1,8 +1,8 @@
 {
   "name": "antetegemon",
-  "version": "2.0.0",
+  "version": "4.0.0",
   "private": true,
-  "description": "Self-hosted mobile-first messenger for Termux",
+  "description": "Antetegemon messenger with WebRTC voice calls, message interactions and Android client",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
@@ -16,6 +16,7 @@
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.0.2",
-    "socket.io": "^4.8.1"
+    "socket.io": "^4.8.1",
+    "web-push": "^3.6.7"
   }
 }

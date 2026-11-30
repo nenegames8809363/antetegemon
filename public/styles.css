@@ -4,3 +4,51 @@
 @keyframes pulse{50%{opacity:.5}}
 @media(max-width:760px){.topbar{height:62px;padding:0 13px}.brandmark{height:38px;width:38px}.brandname{font-size:16px}.online-status{font-size:0;gap:0}.online-status i{width:8px;height:8px}.sidebar{width:100%;max-width:none;min-width:0;border:0}.conversation-area{display:none}.messenger.chat-open .sidebar{display:none}.messenger.chat-open .conversation-area{display:flex;width:100%}.chat-header{height:60px;padding:0 12px}.mobile-back{display:grid}.messages{padding:14px 12px}.message-bubble{max-width:88%}.composer{padding:9px 9px 5px;gap:6px}.attach-button{width:32px;height:34px}.attachment-actions{gap:3px}.message-field{padding:11px 10px}.send-button{width:38px}.composer-footnote{padding-bottom:calc(7px + env(safe-area-inset-bottom))}.sidebar-head{padding:14px 13px 9px}.profile-strip{padding-bottom:calc(10px + env(safe-area-inset-bottom))}}
 @media(max-width:390px){.brandtag{display:none}.topbar{height:56px}.brandmark{width:34px;height:34px}.top-actions{gap:8px}.icon-button{width:35px;height:35px}.attach-button{width:29px;font-size:16px}.composer{gap:5px}.send-button{width:35px}}
+
+/* Antetegemon 4.0 — interações, perfil e voz */
+.chat-avatar img,.profile-avatar img{width:100%;height:100%;border-radius:inherit;object-fit:cover;display:block}
+.chat-avatar,.profile-avatar{overflow:hidden;background:var(--avatar-accent,var(--accent-soft))}
+.chat-avatar{color:var(--accent)}
+.message-search-box{margin-top:7px}
+.search-section-title{padding:9px 10px 3px;color:var(--muted2);font-size:10px;font-weight:850;text-transform:uppercase;letter-spacing:.08em}
+.search-hit{width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 10px;background:var(--panel2);color:var(--text);font-size:11px;text-align:left;line-height:1.45;overflow-wrap:anywhere}
+.search-hit:hover{border-color:var(--accent)}
+.call-button{margin-left:auto;flex:none;width:40px;height:40px;border:1px solid var(--line);border-radius:13px;background:var(--panel2);color:var(--accent);font-size:19px}
+.call-button:disabled{opacity:.35;cursor:not-allowed}
+.typing-indicator{height:20px;flex:none;padding:3px 22px 0;color:var(--accent);font-size:10px;font-weight:700;background:var(--bg)}
+.reply-bar{display:flex;align-items:center;gap:10px;padding:7px 15px;background:var(--panel);border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
+.reply-bar span{min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reply-bar button{border:0;background:transparent;color:var(--muted);font-size:20px}
+.reply-quote{display:grid;gap:3px;margin-bottom:7px;padding:7px 9px;border-left:3px solid var(--accent);border-radius:6px;background:var(--accent-soft);font-size:10px}
+.reply-quote strong{color:var(--accent)}
+.reply-quote span{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reaction-list{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.reaction-chip{padding:3px 7px;border:1px solid var(--line);border-radius:999px;background:var(--panel2);color:var(--text);font-size:10px}
+.reaction-chip.mine-reaction{border-color:var(--accent);background:var(--accent-soft)}
+.message-actions{display:flex;gap:4px;margin-top:7px;opacity:.68;transition:opacity .15s}
+.message-bubble:hover .message-actions,.message-actions:focus-within{opacity:1}
+.message-action{width:27px;height:24px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--muted);font-size:13px}
+.message-action:hover{color:var(--accent);border-color:var(--accent)}
+.message-action.danger-action:hover{color:var(--danger);border-color:var(--danger)}
+.message-footer{display:flex;align-items:center;justify-content:flex-end;gap:7px;margin-top:5px}
+.message-footer .message-time{margin:0}
+.message-status{font-size:9px;color:var(--accent);white-space:nowrap}
+.search-highlight{outline:2px solid var(--accent);box-shadow:0 0 0 5px var(--accent-soft)}
+.profile-editor{border-top:1px solid var(--line);padding-top:14px;margin-top:8px}
+.profile-editor h3{margin:0 0 8px;font-size:13px}
+.profile-avatar-row{display:flex;align-items:center;gap:12px;padding:6px 0 10px}
+.large-avatar{width:60px;height:60px;font-size:18px}
+.profile-editor .setting-row input.field{width:min(190px,55%);min-width:0;padding:8px 10px}
+.profile-editor .setting-row{gap:9px}
+.profile-editor .full-button{margin-top:9px}
+.call-backdrop{position:fixed;inset:0;z-index:50;background:#060812c9;display:grid;place-items:center;padding:18px}
+.call-card{width:min(360px,100%);background:var(--panel);border:1px solid var(--line);border-radius:26px;padding:27px 22px;text-align:center;box-shadow:var(--shadow)}
+.call-orb{width:76px;height:76px;margin:2px auto 17px;border-radius:50%;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);font-size:32px;animation:callPulse 1.8s ease-in-out infinite}
+.call-card h2{font-size:19px;margin:0 0 6px}
+.call-card p{font-size:12px;color:var(--muted);min-height:18px;margin:0 0 18px}
+.call-actions{display:flex;gap:9px;margin-bottom:10px}
+.call-actions button{flex:1}
+.end-call-button{width:100%;border:0;border-radius:13px;padding:12px;background:var(--danger);color:white;font-weight:800}
+#remoteAudio{display:none}
+@keyframes callPulse{50%{box-shadow:0 0 0 12px var(--accent-soft);transform:scale(1.04)}}
+@media(max-width:760px){.message-actions{opacity:.9}.call-button{width:36px;height:36px}.typing-indicator{padding-left:14px}.settings-card{max-height:88dvh;overflow:auto}.profile-editor .setting-row input.field{width:58%}}

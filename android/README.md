@@ -1,44 +1,31 @@
-# Antetegemon Android client
+# Antetegemon Android 4.0
 
-This Android app is a native Kotlin WebView client for the existing Antetegemon server. It does **not** host the Node.js backend. The backend remains on the Android phone running Termux; this APK connects to its HTTPS address (for example, the current Cloudflare Quick Tunnel URL).
+O aplicativo é um cliente nativo em Kotlin com WebView. O servidor Node.js continua rodando no Termux do celular que hospeda o Antetegemon; o APK não hospeda o backend.
 
-## First launch
+## Conexão automática
 
-1. Start the Antetegemon server and Cloudflare Tunnel in Termux.
-2. Install `app-debug.apk` from the GitHub Actions artifact.
-3. On first launch, paste the current `https://...trycloudflare.com` address.
-4. If the Quick Tunnel URL changes after restarting `cloudflared`, use the app menu and choose **Alterar endereço do servidor**.
+O workflow do GitHub cria `server-registry-url.txt` dentro dos assets durante a compilação. Na inicialização, o app consulta esse registro público do repositório, lê `server.json`, testa `/api/health` e conecta ao endereço ativo. Se o registro falhar, tenta a última URL salva e a URL de reserva configurada no app.
 
-Only HTTPS URLs are accepted. The app keeps the server URL in private app preferences. It does not need a GitHub token, Firebase file, signing key, or any GitHub Secret to build a debug APK.
+O Termux precisa estar autenticado no GitHub CLI (`gh auth login`) e o repositório público precisa estar com `origin` configurado. O `start.sh` publica somente `server.json` a cada novo Quick Tunnel. Nenhum token é embutido no APK.
 
-## Native Android modules in this build
+Quick Tunnels do Cloudflare usam subdomínios aleatórios e temporários. Para um hostname permanente, é necessário um domínio próprio e um Named Tunnel.
 
-- `MainActivity.kt`: WebView container, HTTPS-origin restriction, file picker, server URL preference, and WebView media permission handling.
-- `AntetegemonBridge.kt`: a small JavaScript bridge exposed to the configured server origin.
-- `NativeNotifications.kt`: Android notification channel and runtime permission handling. The web client uses this bridge for local notifications while its Socket.IO page is still running in the background.
+## Módulos Kotlin
 
-Microphone permission is used by the existing web audio recorder when the WebView requests `getUserMedia`. The WebView file chooser supports the existing image/audio upload inputs.
+- `MainActivity.kt`: descoberta automática do endereço, validação HTTPS, WebView, seletor de arquivos e permissões de microfone.
+- `AntetegemonBridge.kt`: ponte JavaScript limitada a notificações nativas e configurações de servidor.
+- `NativeNotifications.kt`: canal de notificações e permissão Android.
 
-## Build locally
+## Build local
 
-From this `android/` directory with JDK 17, Android SDK 36, and Gradle 9.6.0 installed:
+Com JDK 17, Android SDK 36 e Gradle 9.6.0:
 
 ```sh
 gradle :app:assembleDebug
 ```
 
-The debug APK is written to:
+O APK fica em `app/build/outputs/apk/debug/app-debug.apk`. No uso normal, prefira GitHub Actions: ele também injeta a URL correta do registro.
 
-```text
-app/build/outputs/apk/debug/app-debug.apk
-```
+## Limitações
 
-GitHub Actions performs this build automatically when Android project files change on `main`, or when manually started from the Actions tab.
-
-## Important feature status
-
-This APK wraps the **existing v2 web application**. The current backend supports registration/login, direct and group chats, text messages, image/audio uploads up to 20 MB, Socket.IO message updates, and appearance preferences. This Android wrapper adds the native file picker, microphone permission bridge, and foreground-WebView local notification bridge.
-
-The following features are **not implemented by this build** and must not be advertised as available yet: message reactions, replies, typing indicators, sent/delivered/read receipts, user message editing, user-side message deletion, profile photo upload, message-history search, remote/background push notifications, voice calls, and end-to-end encryption. In particular, HTTPS protects network transport but does not provide end-to-end encryption; current message content is stored by the server in its JSON database.
-
-The notification bridge is not an FCM/push service. Android may pause WebView networking while the app is backgrounded, so notifications are not guaranteed when the app is closed or suspended. True reliable push needs a push provider and server-side delivery integration. Voice calls need a WebRTC client, signaling events, and STUN/TURN configuration. End-to-end encryption needs a reviewed key-exchange and message-encryption protocol shared by the web client and server.
+O WebView usa o frontend remoto servido pelo backend. WebRTC suporta chamadas de voz entre duas contas em conversa privada; o STUN padrão não garante conexão em toda rede, e algumas operadoras exigem TURN. Notificações Web Push dependem de suporte do navegador; no Android, o bridge fornece avisos locais enquanto a página do app está ativa. Push confiável após o app ser encerrado exigiria uma integração nativa FCM configurada pelo proprietário.
