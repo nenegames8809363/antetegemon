@@ -36,6 +36,13 @@ function setStatus(connected) {
   $('serverStatus').classList.toggle('connected', connected);
   $('serverStatus').lastChild.textContent = connected ? ' conectado' : ' reconectando';
 }
+function notifyNativeMessage(message) {
+  if (!message || !me || message.senderId === me.id || document.visibilityState === 'visible') return;
+  const sender = message.sender?.displayName || message.sender?.username || 'Nova mensagem';
+  const kind = message.media?.kind || message.type;
+  const preview = kind === 'image' ? 'Enviou uma foto.' : kind === 'audio' ? 'Enviou um áudio.' : 'Você recebeu uma mensagem.';
+  try { window.AntetegemonNative?.notifyMessage(sender, preview); } catch {}
+}
 function showAuth() { $('auth').classList.remove('hidden'); $('messenger').classList.add('hidden'); }
 function showMessenger() { $('auth').classList.add('hidden'); $('messenger').classList.remove('hidden'); }
 function setAuthMode(register) {
@@ -75,6 +82,7 @@ function connectSocket() {
   socket.on('disconnect', () => setStatus(false));
   socket.on('connect_error', () => setStatus(false));
   socket.on('message:new', message => {
+    notifyNativeMessage(message);
     if (activeChat && message.chatId === activeChat.id) appendMessage(message);
     loadChats();
   });
@@ -379,6 +387,10 @@ $('themeSelect').addEventListener('change', saveAppearance);
 $('accentPicker').addEventListener('input', saveAppearance);
 $('compactToggle').addEventListener('change', saveAppearance);
 $('settingsReset').addEventListener('click', () => { localStorage.removeItem('ante-appearance'); loadAppearance(); });
+if (window.AntetegemonNative?.openServerSettings) {
+  $('nativeServerChange').classList.remove('hidden');
+  $('nativeServerChange').addEventListener('click', () => window.AntetegemonNative.openServerSettings());
+}
 
 (async () => {
   loadAppearance();

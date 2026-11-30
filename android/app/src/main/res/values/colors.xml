@@ -1,0 +1,5 @@
+<resources>
+    <color name="ante_background">#151923</color>
+    <color name="ante_accent">#8A6CF0</color>
+    <color name="ante_status_bar">#10131B</color>
+</resources>

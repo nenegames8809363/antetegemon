@@ -1,12 +1,24 @@
+# Node / Termux runtime data
 node_modules/
 data/
 uploads/
 logs/
 .env
 *.log
+
+# Android / Gradle
+.gradle/
+**/.gradle/
+local.properties
+**/local.properties
+**/build/
+.idea/
+*.iml
 *.keystore
 *.jks
-local.properties
-.gradle/
-build/
-*/build/
+
+# OS/editor
+.DS_Store
+Thumbs.db
+__pycache__/
+*.py[cod]

@@ -67,3 +67,13 @@ As senhas das contas são derivadas com `scrypt` e salt individual. Senhas, toke
 Esta é uma versão experimental para uso pessoal/testes, não um serviço de produção. Não possui criptografia ponta a ponta, chamadas de voz/vídeo, recuperação de senha, moderação automatizada, alta disponibilidade nem backups automáticos externos. O Quick Tunnel não oferece garantia de disponibilidade e seu URL é público; qualquer pessoa que conheça o endereço pode tentar criar uma conta. Use apenas senhas exclusivas e contas de teste enquanto estiver avaliando o servidor.
 
 Faça backup periódico de **data/** e **uploads/**. Para restaurar, pare o servidor e devolva essas pastas ao projeto.
+
+## Cliente Android e compilação automática
+
+O projeto `android/` contém um cliente nativo Kotlin baseado em WebView. Ele se conecta por HTTPS ao servidor que continua rodando no Termux; o APK não substitui nem hospeda o backend Node.js. No primeiro início do aplicativo, informe o endereço HTTPS atual do Cloudflare Tunnel. Como o Quick Tunnel troca de endereço quando é recriado, atualize-o pelo menu do aplicativo quando isso acontecer.
+
+O workflow `.github/workflows/android-apk.yml` compila o APK de depuração em cada push na branch `main` que altere `android/` ou o próprio workflow, além de permitir execução manual. Para baixar, abra **Actions**, entre na execução mais recente e baixe o artefato `antetegemon-debug-apk`.
+
+O cliente Android adiciona seleção nativa de arquivos, permissão de microfone para o gravador web existente e uma ponte de notificações locais enquanto a página Socket.IO continua ativa. Isso não equivale a notificações push confiáveis em segundo plano.
+
+**Estado das funções:** esta integração não implementa reações, respostas, indicador de digitação, recibos de entrega/leitura, edição/exclusão pelo usuário, foto de perfil, pesquisa de histórico, chamadas de voz ou criptografia ponta a ponta. HTTPS protege o transporte, mas as mensagens atuais continuam armazenadas pelo servidor sem E2EE. Consulte `android/README.md` antes de distribuir o APK.
