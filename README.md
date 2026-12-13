@@ -5,7 +5,7 @@ Mensageiro self-hosted para Termux/Android com cliente web e app Android WebView
 ## Estrutura do repositório
 
 - `server.js`: servidor Node.js; continua sendo a entrada de `npm start`.
-- `start.sh`: inicialização do servidor e do túnel no Termux; abre o console operacional abaixo.
+- `start.sh`: inicialização do servidor e do túnel no Termux; invoca o console operacional em `tools/`.
 - `tools/admin_console.py`: comandos administrativos locais, agrupados fora dos arquivos de entrada do servidor.
 - `public/`: cliente web e recursos estáticos servidos pela aplicação.
 - `android/`: projeto Android e fluxo de compilação do APK.
