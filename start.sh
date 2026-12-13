@@ -177,4 +177,4 @@ echo "Ctrl+C encerra o console, o servidor e o túnel."
 echo "=============================================="
 echo
 
-python admin_console.py --base-url http://127.0.0.1:3000 --password-file data/admin-password.txt --log-file logs/antetegemon.log
+python tools/admin_console.py --base-url http://127.0.0.1:3000 --password-file data/admin-password.txt --log-file logs/antetegemon.log
